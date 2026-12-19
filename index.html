@@ -1,0 +1,1536 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>상어 키우기 - 반짝반짝 바다 모험</title>
+  <!-- 초등학생이 보기 좋은 크고 둥글둥글한 한글 폰트 (주아체) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Jua', sans-serif;
+      background-color: #38bdf8;
+      touch-action: none; /* 모바일에서 드래그 시 화면 스크롤 방지 */
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 상단 HUD (점수, 최고점수, 성장단계, 소리 버튼) */
+    #hud {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 10;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .hud-group {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .hud-badge {
+      background: rgba(255, 255, 255, 0.88);
+      border: 4px solid #0284c7;
+      border-radius: 24px;
+      padding: 8px 18px;
+      box-shadow: 0 6px 0 rgba(2, 132, 199, 0.3);
+      color: #0369a1;
+      font-size: clamp(1.1rem, 2.8vw, 1.6rem);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hud-badge span.val {
+      color: #ea580c;
+      font-size: clamp(1.3rem, 3.2vw, 1.9rem);
+    }
+
+    .stage-badge {
+      background: #fef08a;
+      border-color: #eab308;
+      color: #854d0e;
+      box-shadow: 0 6px 0 rgba(234, 179, 8, 0.35);
+    }
+
+    .level-badge {
+      background: #e0f2fe;
+      border-color: #0284c7;
+      color: #0369a1;
+    }
+
+    .timer-badge {
+      background: #dcfce7;
+      border-color: #16a34a;
+      color: #166534;
+      box-shadow: 0 6px 0 rgba(22, 163, 74, 0.3);
+      transition: background-color 0.2s, border-color 0.2s, color 0.2s;
+    }
+
+    .timer-badge.urgent {
+      background: #fee2e2;
+      border-color: #ef4444;
+      color: #b91c1c;
+      box-shadow: 0 6px 0 rgba(239, 68, 68, 0.35);
+      animation: pulseUrgent 0.6s infinite alternate;
+    }
+
+    @keyframes pulseUrgent {
+      from { transform: scale(1); }
+      to { transform: scale(1.07); }
+    }
+
+    #soundBtn {
+      pointer-events: auto;
+      cursor: pointer;
+      background: rgba(255, 255, 255, 0.92);
+      border: 4px solid #0284c7;
+      border-radius: 50%;
+      width: clamp(48px, 8vw, 60px);
+      height: clamp(48px, 8vw, 60px);
+      font-size: clamp(1.4rem, 3vw, 1.8rem);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 5px 0 rgba(2, 132, 199, 0.3);
+      transition: transform 0.1s ease;
+    }
+
+    #soundBtn:active {
+      transform: translateY(3px);
+    }
+
+    /* 시작 / 게임 오버 오버레이 공통 */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(12, 74, 110, 0.48);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+      padding: 20px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .card {
+      background: linear-gradient(180deg, #ffffff 0%, #f0f9ff 100%);
+      border: 6px solid #0ea5e9;
+      border-radius: 36px;
+      padding: clamp(24px, 5vw, 40px);
+      max-width: 520px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 14px 0 rgba(2, 132, 199, 0.35), 0 20px 40px rgba(0, 0, 0, 0.25);
+      animation: popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes popIn {
+      from {
+        transform: scale(0.8);
+        opacity: 0;
+      }
+      to {
+        transform: scale(1);
+        opacity: 1;
+      }
+    }
+
+    .title {
+      font-size: clamp(2.2rem, 6.5vw, 3.4rem);
+      color: #0284c7;
+      text-shadow: 0 4px 0 #bae6fd;
+      margin-bottom: 12px;
+      line-height: 1.15;
+    }
+
+    .subtitle {
+      font-size: clamp(1.1rem, 3vw, 1.45rem);
+      color: #334155;
+      margin-bottom: 22px;
+      line-height: 1.5;
+    }
+
+    .guide-box {
+      background: #e0f2fe;
+      border: 3px dashed #38bdf8;
+      border-radius: 22px;
+      padding: 16px;
+      margin-bottom: 26px;
+      text-align: left;
+      font-size: clamp(1.05rem, 2.6vw, 1.3rem);
+      color: #0c4a6e;
+      line-height: 1.7;
+    }
+
+    .guide-box p {
+      margin: 4px 0;
+    }
+
+    .score-summary {
+      background: #fef9c3;
+      border: 4px solid #facc15;
+      border-radius: 24px;
+      padding: 18px;
+      margin-bottom: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .score-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: clamp(1.25rem, 3.2vw, 1.65rem);
+      color: #713f12;
+      padding: 4px 10px;
+    }
+
+    .score-row strong {
+      font-size: clamp(1.5rem, 3.8vw, 2.1rem);
+      color: #ea580c;
+    }
+
+    .big-btn {
+      font-family: 'Jua', sans-serif;
+      font-size: clamp(1.5rem, 4vw, 2.1rem);
+      color: #ffffff;
+      background: linear-gradient(180deg, #fb923c 0%, #f97316 100%);
+      border: 4px solid #ffffff;
+      border-radius: 999px;
+      padding: 14px 42px;
+      cursor: pointer;
+      box-shadow: 0 8px 0 #c2410c, 0 12px 20px rgba(249, 115, 22, 0.35);
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+      width: 100%;
+      max-width: 300px;
+    }
+
+    .big-btn:hover {
+      background: linear-gradient(180deg, #fdba74 0%, #fb923c 100%);
+    }
+
+    .big-btn:active {
+      transform: translateY(5px);
+      box-shadow: 0 3px 0 #c2410c, 0 6px 10px rgba(249, 115, 22, 0.3);
+    }
+
+    /* 성장 알림 배너 */
+    #levelUpBanner {
+      position: fixed;
+      top: 90px;
+      left: 50%;
+      transform: translateX(-50%) scale(0.8);
+      background: linear-gradient(90deg, #facc15, #fb923c);
+      color: #ffffff;
+      border: 4px solid #ffffff;
+      border-radius: 999px;
+      padding: 10px 28px;
+      font-size: clamp(1.3rem, 3.5vw, 1.9rem);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+      z-index: 15;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.3s ease, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+      white-space: nowrap;
+    }
+
+    #levelUpBanner.show {
+      opacity: 1;
+      transform: translateX(-50%) scale(1);
+    }
+  </style>
+</head>
+<body>
+  <!-- 게임 캔버스 -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- 상단 상태 표시줄 (HUD) -->
+  <div id="hud">
+    <div class="hud-group">
+      <div class="hud-badge level-badge">
+        🌊 <span class="val" id="levelText" style="color:#0284c7;">1단계</span>
+      </div>
+      <div class="hud-badge timer-badge" id="timerBadge">
+        ⏱️ <span class="val" id="timerText" style="color:inherit;">60초</span>
+      </div>
+      <div class="hud-badge">
+        ⭐ 점수 <span class="val" id="scoreText">0</span>
+      </div>
+      <div class="hud-badge">
+        🏆 최고 <span class="val" id="highScoreText">0</span>
+      </div>
+      <div class="hud-badge stage-badge" id="stageText">
+        🦈 아기 상어
+      </div>
+    </div>
+    <button id="soundBtn" title="소리 켜기/끄기" aria-label="소리 켜기 또는 끄기">🔊</button>
+  </div>
+
+  <!-- 성장 / 레벨업 알림 -->
+  <div id="levelUpBanner">🎉 2단계 레벨 업! 먹이와 뜰채가 빨라져요!</div>
+
+  <!-- 게임 시작 화면 -->
+  <div id="startOverlay" class="overlay">
+    <div class="card">
+      <div class="title">🦈 상어 키우기</div>
+      <div class="subtitle">귀여운 아기 상어가 먹이를 먹고 쑥쑥 자라나요!</div>
+      <div class="guide-box">
+        <p>🎮 <strong>움직이기:</strong> 방향키(WASD) 또는 화면 터치(드래그)</p>
+        <p>🦐 <strong>먹이 먹기:</strong> 헤엄치는 물고기·새우 +10점, 황금 별사탕 +30점!</p>
+        <p>⏱️ <strong>60초 레벨업:</strong> 60초마다 단계가 올라가고 먹이와 뜰채가 빨라져요!</p>
+        <p>🥅 <strong>조심해요:</strong> 돌아다니는 뜰채에 닿으면 게임 끝!</p>
+      </div>
+      <button id="startBtn" class="big-btn">게임 시작 ▶</button>
+    </div>
+  </div>
+
+  <!-- 게임 오버 화면 -->
+  <div id="gameOverOverlay" class="overlay hidden">
+    <div class="card">
+      <div class="title" style="color: #ea580c; text-shadow: 0 4px 0 #fed7aa;">앗! 뜰채에 잡혔어요!</div>
+      <div class="subtitle" id="gameOverMsg">정말 잘했어요! 다시 도전해 볼까요?</div>
+      <div class="score-summary">
+        <div class="score-row">
+          <span>🌊 도달한 단계</span>
+          <strong id="finalLevelText">1단계</strong>
+        </div>
+        <div class="score-row">
+          <span>🦈 성장 칭호</span>
+          <strong id="finalStageText">아기 상어</strong>
+        </div>
+        <div class="score-row">
+          <span>⭐ 이번 점수</span>
+          <strong id="finalScoreText">0</strong>
+        </div>
+        <div class="score-row">
+          <span>🏆 최고 점수</span>
+          <strong id="finalHighScoreText">0</strong>
+        </div>
+      </div>
+      <button id="restartBtn" class="big-btn">다시 하기 ↻</button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * 상어 키우기 게임 (단일 HTML5 Canvas 구현)
+     * - 방향키(WASD) & 터치/마우스 드래그 지원
+     * - 60초 카운트다운 및 자동 레벨업 (1, 2, 3, 4단계...)
+     * - 레벨에 따라 헤엄치는 먹이와 뜰채 속도 증가
+     * - Web Audio API 효과음
+     */
+
+    // ==========================================
+    // 1. 효과음 관리자 (Web Audio API)
+    // ==========================================
+    class SoundManager {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) {
+            this.ctx = new AudioContext();
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      toggle() {
+        this.enabled = !this.enabled;
+        return this.enabled;
+      }
+
+      playTone(freq, duration, type = 'sine', volume = 0.15, slideTo = null) {
+        if (!this.enabled || !this.ctx) return;
+        try {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+          if (slideTo) {
+            osc.frequency.exponentialRampToValueAtTime(slideTo, this.ctx.currentTime + duration);
+          }
+          gain.gain.setValueAtTime(volume, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start();
+          osc.stop(this.ctx.currentTime + duration);
+        } catch (e) {
+          // 오디오 재생 오류 무시
+        }
+      }
+
+      playEat() {
+        this.playTone(520, 0.12, 'sine', 0.16, 880);
+      }
+
+      playGolden() {
+        this.playTone(660, 0.1, 'triangle', 0.18, 990);
+        setTimeout(() => this.playTone(990, 0.18, 'triangle', 0.18, 1320), 70);
+      }
+
+      playLevelUp() {
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((n, idx) => {
+          setTimeout(() => this.playTone(n, 0.18, 'triangle', 0.16), idx * 90);
+        });
+      }
+
+      playGameOver() {
+        this.playTone(380, 0.25, 'sawtooth', 0.12, 160);
+        setTimeout(() => this.playTone(220, 0.35, 'sine', 0.15, 110), 180);
+      }
+    }
+
+    const sound = new SoundManager();
+
+    // ==========================================
+    // 2. DOM 요소 및 캔버스 설정
+    // ==========================================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const levelText = document.getElementById('levelText');
+    const timerText = document.getElementById('timerText');
+    const timerBadge = document.getElementById('timerBadge');
+    const scoreText = document.getElementById('scoreText');
+    const highScoreText = document.getElementById('highScoreText');
+    const stageText = document.getElementById('stageText');
+    const soundBtn = document.getElementById('soundBtn');
+    const levelUpBanner = document.getElementById('levelUpBanner');
+
+    const startOverlay = document.getElementById('startOverlay');
+    const gameOverOverlay = document.getElementById('gameOverOverlay');
+    const startBtn = document.getElementById('startBtn');
+    const restartBtn = document.getElementById('restartBtn');
+
+    const finalLevelText = document.getElementById('finalLevelText');
+    const finalStageText = document.getElementById('finalStageText');
+    const finalScoreText = document.getElementById('finalScoreText');
+    const finalHighScoreText = document.getElementById('finalHighScoreText');
+    const gameOverMsg = document.getElementById('gameOverMsg');
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+
+    function resizeCanvas() {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = width;
+      canvas.height = height;
+      initEnvironment();
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+
+    // ==========================================
+    // 3. 게임 상태 및 상수
+    // ==========================================
+    const GAME_STATE = {
+      START: 'START',
+      PLAYING: 'PLAYING',
+      GAMEOVER: 'GAMEOVER'
+    };
+
+    let currentState = GAME_STATE.START;
+    let score = 0;
+    let highScore = Number(localStorage.getItem('sharkGameHighScore') || 0);
+    highScoreText.textContent = highScore;
+
+    // 60초 제한시간 및 단계(레벨)
+    const LEVEL_DURATION = 60;
+    let level = 1;
+    let timeLeft = LEVEL_DURATION;
+
+    // 상어 성장 단계 정의
+    const STAGES = [
+      { minScore: 0, name: '아기 상어', icon: '🦈', color: '#38bdf8', dark: '#0284c7', belly: '#f0f9ff' },
+      { minScore: 100, name: '꼬마 상어', icon: '🐬', color: '#0ea5e9', dark: '#0369a1', belly: '#e0f2fe' },
+      { minScore: 240, name: '튼튼 상어', icon: '🐳', color: '#6366f1', dark: '#4338ca', belly: '#eef2ff' },
+      { minScore: 420, name: '대왕 상어', icon: '👑', color: '#2563eb', dark: '#1d4ed8', belly: '#dbeafe' },
+      { minScore: 650, name: '바다의 제왕 상어', icon: '🌟', color: '#0891b2', dark: '#155e75', belly: '#cffafe' }
+    ];
+
+    let currentStageIndex = 0;
+    let bannerTimer = null;
+
+    // 입력 상태
+    const keys = {
+      ArrowUp: false,
+      ArrowDown: false,
+      ArrowLeft: false,
+      ArrowRight: false,
+      w: false,
+      a: false,
+      s: false,
+      d: false
+    };
+
+    const pointer = {
+      active: false,
+      x: width / 2,
+      y: height / 2
+    };
+
+    // 게임 오브젝트 배열
+    let fish = null;
+    let foods = [];
+    let nets = [];
+    let particles = [];
+    let floatingTexts = [];
+    let bubbles = [];
+    let seaweeds = [];
+    let corals = [];
+
+    let lastTime = 0;
+    let timeElapsed = 0;
+
+    // ==========================================
+    // 4. 배경 요소 초기화 (물방울, 해초, 산호)
+    // ==========================================
+    function initEnvironment() {
+      // 물방울
+      bubbles = [];
+      const bubbleCount = Math.min(28, Math.floor(width / 45));
+      for (let i = 0; i < bubbleCount; i++) {
+        bubbles.push({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          r: 4 + Math.random() * 10,
+          speed: 25 + Math.random() * 40,
+          wobble: Math.random() * Math.PI * 2
+        });
+      }
+
+      // 해초
+      seaweeds = [];
+      const weedCount = Math.max(6, Math.floor(width / 110));
+      for (let i = 0; i < weedCount; i++) {
+        seaweeds.push({
+          x: (width / weedCount) * i + Math.random() * 60,
+          height: 70 + Math.random() * 90,
+          segments: 5,
+          phase: Math.random() * Math.PI * 2,
+          color: i % 2 === 0 ? '#10b981' : '#059669'
+        });
+      }
+
+      // 산호초
+      corals = [];
+      const coralColors = ['#fb7185', '#f472b6', '#fbbf24', '#c084fc'];
+      const coralCount = Math.max(4, Math.floor(width / 200));
+      for (let i = 0; i < coralCount; i++) {
+        corals.push({
+          x: (width / coralCount) * i + 40 + Math.random() * 80,
+          size: 26 + Math.random() * 24,
+          color: coralColors[i % coralColors.length]
+        });
+      }
+    }
+
+    // ==========================================
+    // 5. 게임 초기화 및 오브젝트 생성
+    // ==========================================
+    function resetGame() {
+      score = 0;
+      level = 1;
+      timeLeft = LEVEL_DURATION;
+      currentStageIndex = 0;
+      timerBadge.classList.remove('urgent');
+      updateHUD();
+
+      const baseRadius = Math.min(width, height) < 500 ? 24 : 28;
+      fish = {
+        x: width / 2,
+        y: height / 2,
+        vx: 0,
+        vy: 0,
+        radius: baseRadius,
+        targetRadius: baseRadius,
+        maxRadius: Math.min(width, height) < 500 ? 54 : 68,
+        facing: 1, // 1: 오른쪽, -1: 왼쪽
+        tailAngle: 0,
+        biteTimer: 0, // 먹이 먹을 때 입 벌리는 애니메이션 타이머
+        speed: 325,
+        safeTimer: 1.5 // 시작 직후 1.5초간 안전 보호
+      };
+
+      foods = [];
+      particles = [];
+      floatingTexts = [];
+      nets = [];
+
+      // 초기 먹이 배치
+      const initialFoodCount = 9;
+      for (let i = 0; i < initialFoodCount; i++) {
+        spawnFood();
+      }
+
+      // 1단계 뜰채 1개 생성
+      spawnNet(level);
+    }
+
+    function spawnFood() {
+      const rand = Math.random();
+      let kind = 'fish';
+      if (rand < 0.2) kind = 'golden';
+      else if (rand < 0.55) kind = 'shrimp';
+
+      const isGolden = kind === 'golden';
+      const margin = 55;
+      const fishColors = ['#fb7185', '#fb923c', '#4ade80', '#e879f9', '#facc15'];
+      const angle = Math.random() * Math.PI * 2;
+      // 레벨이 올라갈수록 먹이 이동 속도 증가
+      const baseSpeed = isGolden ? 72 : 52;
+      const speed = baseSpeed * (1 + (level - 1) * 0.28);
+
+      foods.push({
+        x: margin + Math.random() * (width - margin * 2),
+        y: Math.max(100, margin + Math.random() * (height - margin * 2 - 40)),
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        radius: isGolden ? 15 : 12,
+        kind: kind,
+        type: isGolden ? 'golden' : 'normal',
+        points: isGolden ? 30 : 10,
+        color: isGolden ? '#fde047' : (kind === 'shrimp' ? '#fb7185' : fishColors[Math.floor(Math.random() * fishColors.length)]),
+        bobPhase: Math.random() * Math.PI * 2
+      });
+    }
+
+    function spawnNet(currentLevel = 1) {
+      const netRadius = Math.min(width, height) < 500 ? 36 : 44;
+      // 상어와 충분히 떨어진 모서리 근처에서 생성
+      let nx, ny;
+      const side = Math.floor(Math.random() * 4);
+      if (side === 0) {
+        nx = netRadius + 20;
+        ny = netRadius + 85;
+      } else if (side === 1) {
+        nx = width - netRadius - 20;
+        ny = netRadius + 85;
+      } else if (side === 2) {
+        nx = netRadius + 20;
+        ny = height - netRadius - 40;
+      } else {
+        nx = width - netRadius - 20;
+        ny = height - netRadius - 40;
+      }
+
+      // 레벨이 올라갈수록 뜰채 속도 확실히 증가
+      const baseSpeed = 95 + (currentLevel - 1) * 32;
+      const angle = Math.random() * Math.PI * 2;
+      nets.push({
+        x: nx,
+        y: ny,
+        vx: Math.cos(angle) * baseSpeed,
+        vy: Math.sin(angle) * baseSpeed,
+        radius: netRadius,
+        wobble: Math.random() * Math.PI * 2
+      });
+    }
+
+    function createSparkles(x, y, color, count = 12) {
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 / count) * i + Math.random() * 0.4;
+        const speed = 70 + Math.random() * 140;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          size: 4 + Math.random() * 5,
+          color: color,
+          life: 1.0
+        });
+      }
+    }
+
+    function createFloatingText(x, y, text, color) {
+      floatingTexts.push({
+        x,
+        y,
+        text,
+        color,
+        life: 1.0
+      });
+    }
+
+    // ==========================================
+    // 6. UI 및 성장 단계 업데이트
+    // ==========================================
+    function updateHUD() {
+      levelText.textContent = `${level}단계`;
+      const displaySec = Math.max(0, Math.ceil(timeLeft));
+      timerText.textContent = `${displaySec}초`;
+      if (displaySec <= 10 && currentState === GAME_STATE.PLAYING) {
+        timerBadge.classList.add('urgent');
+      } else {
+        timerBadge.classList.remove('urgent');
+      }
+
+      scoreText.textContent = score;
+      if (score > highScore) {
+        highScore = score;
+        localStorage.setItem('sharkGameHighScore', highScore);
+      }
+      highScoreText.textContent = highScore;
+
+      const stage = STAGES[currentStageIndex];
+      stageText.textContent = `${stage.icon} ${stage.name}`;
+    }
+
+    function handleLevelUp() {
+      level += 1;
+      timeLeft = LEVEL_DURATION;
+      sound.playLevelUp();
+      showLevelUpBanner(`🎉 ${level}단계 레벨 업! 먹이와 뜰채가 빨라져요!`);
+
+      // 기존 먹이 속도 증가
+      foods.forEach((f) => {
+        f.vx *= 1.22;
+        f.vy *= 1.22;
+      });
+
+      // 기존 뜰채 속도 증가
+      nets.forEach((net) => {
+        net.vx *= 1.24;
+        net.vy *= 1.24;
+      });
+
+      // 단계에 따라 뜰채 개수 증가 (최대 5개)
+      const targetNetCount = Math.min(5, level);
+      if (nets.length < targetNetCount) {
+        spawnNet(level);
+      }
+
+      // 레벨업 직후 잠깐 안전 보호
+      if (fish) {
+        fish.safeTimer = Math.max(fish.safeTimer, 1.0);
+      }
+
+      updateHUD();
+    }
+
+    function checkGrowthStage() {
+      let newIndex = currentStageIndex;
+      for (let i = STAGES.length - 1; i >= 0; i--) {
+        if (score >= STAGES[i].minScore) {
+          newIndex = i;
+          break;
+        }
+      }
+
+      if (newIndex > currentStageIndex) {
+        currentStageIndex = newIndex;
+        sound.playLevelUp();
+        showLevelUpBanner(`${STAGES[currentStageIndex].icon} ${STAGES[currentStageIndex].name}(으)로 성장했어요!`);
+      }
+    }
+
+    function showLevelUpBanner(msg) {
+      levelUpBanner.textContent = msg;
+      levelUpBanner.classList.add('show');
+      if (bannerTimer) clearTimeout(bannerTimer);
+      bannerTimer = setTimeout(() => {
+        levelUpBanner.classList.remove('show');
+      }, 2200);
+    }
+
+    function triggerGameOver() {
+      currentState = GAME_STATE.GAMEOVER;
+      timerBadge.classList.remove('urgent');
+      sound.playGameOver();
+
+      const stage = STAGES[currentStageIndex];
+      finalLevelText.textContent = `${level}단계`;
+      finalStageText.textContent = `${stage.icon} ${stage.name}`;
+      finalScoreText.textContent = `${score}점`;
+      finalHighScoreText.textContent = `${highScore}점`;
+
+      if (score >= highScore && score > 0) {
+        gameOverMsg.textContent = '우와! 최고 기록을 세웠어요! 정말 대단해요! 🎉';
+      } else {
+        gameOverMsg.textContent = '아주 잘했어요! 다시 도전해서 더 높은 단계로 가봐요!';
+      }
+
+      gameOverOverlay.classList.remove('hidden');
+    }
+
+    // ==========================================
+    // 7. 업데이트 로직 (매 프레임)
+    // ==========================================
+    function update(dt) {
+      timeElapsed += dt;
+
+      // 배경 물방울 이동
+      bubbles.forEach((b) => {
+        b.y -= b.speed * dt;
+        b.x += Math.sin(timeElapsed * 2 + b.wobble) * 14 * dt;
+        if (b.y + b.r < 0) {
+          b.y = height + b.r;
+          b.x = Math.random() * width;
+        }
+      });
+
+      if (currentState !== GAME_STATE.PLAYING || !fish) return;
+
+      // 60초 타이머 카운트다운 및 레벨업
+      const prevSec = Math.ceil(timeLeft);
+      timeLeft -= dt;
+      if (timeLeft <= 0) {
+        handleLevelUp();
+      } else if (Math.ceil(timeLeft) !== prevSec) {
+        updateHUD();
+      }
+
+      // 시작 직후 안전 보호 타이머 및 입 벌림 타이머
+      if (fish.safeTimer > 0) {
+        fish.safeTimer = Math.max(0, fish.safeTimer - dt);
+      }
+      if (fish.biteTimer > 0) {
+        fish.biteTimer = Math.max(0, fish.biteTimer - dt);
+      }
+
+      // 1) 상어 이동 처리 (키보드 우선, 없으면 터치/마우스)
+      let moveX = 0;
+      let moveY = 0;
+      if (keys.ArrowLeft || keys.a) moveX -= 1;
+      if (keys.ArrowRight || keys.d) moveX += 1;
+      if (keys.ArrowUp || keys.w) moveY -= 1;
+      if (keys.ArrowDown || keys.s) moveY += 1;
+
+      if (moveX !== 0 || moveY !== 0) {
+        const len = Math.hypot(moveX, moveY);
+        const targetVx = (moveX / len) * fish.speed;
+        const targetVy = (moveY / len) * fish.speed;
+        fish.vx += (targetVx - fish.vx) * Math.min(1, dt * 12);
+        fish.vy += (targetVy - fish.vy) * Math.min(1, dt * 12);
+      } else if (pointer.active) {
+        const dx = pointer.x - fish.x;
+        const dy = pointer.y - fish.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 8) {
+          const factor = Math.min(1, dist / 90);
+          const targetVx = (dx / dist) * fish.speed * factor;
+          const targetVy = (dy / dist) * fish.speed * factor;
+          fish.vx += (targetVx - fish.vx) * Math.min(1, dt * 10);
+          fish.vy += (targetVy - fish.vy) * Math.min(1, dt * 10);
+        } else {
+          fish.vx *= 0.85;
+          fish.vy *= 0.85;
+        }
+      } else {
+        // 관성 감속
+        fish.vx *= Math.pow(0.08, dt);
+        fish.vy *= Math.pow(0.08, dt);
+      }
+
+      fish.x += fish.vx * dt;
+      fish.y += fish.vy * dt;
+
+      // 방향 전환 (왼쪽/오른쪽)
+      if (fish.vx > 15) fish.facing = 1;
+      else if (fish.vx < -15) fish.facing = -1;
+
+      // 꼬리 흔들림 속도
+      const currentSpeed = Math.hypot(fish.vx, fish.vy);
+      fish.tailAngle += (5 + currentSpeed * 0.04) * dt;
+
+      // 화면 경계 제한
+      const pad = fish.radius;
+      if (fish.x < pad) { fish.x = pad; fish.vx = 0; }
+      if (fish.x > width - pad) { fish.x = width - pad; fish.vx = 0; }
+      if (fish.y < pad + 60) { fish.y = pad + 60; fish.vy = 0; }
+      if (fish.y > height - pad - 20) { fish.y = height - pad - 20; fish.vy = 0; }
+
+      // 크기 부드럽게 성장
+      fish.radius += (fish.targetRadius - fish.radius) * Math.min(1, dt * 6);
+
+      // 2) 먹이 이동 및 충돌 검사
+      for (let i = foods.length - 1; i >= 0; i--) {
+        const f = foods[i];
+        f.x += f.vx * dt;
+        f.y += f.vy * dt;
+
+        // 먹이 벽 반사
+        if (f.x < f.radius + 14) {
+          f.x = f.radius + 14;
+          f.vx = Math.abs(f.vx);
+        } else if (f.x > width - f.radius - 14) {
+          f.x = width - f.radius - 14;
+          f.vx = -Math.abs(f.vx);
+        }
+
+        if (f.y < f.radius + 78) {
+          f.y = f.radius + 78;
+          f.vy = Math.abs(f.vy);
+        } else if (f.y > height - f.radius - 32) {
+          f.y = height - f.radius - 32;
+          f.vy = -Math.abs(f.vy);
+        }
+
+        const dist = Math.hypot(fish.x - f.x, fish.y - f.y);
+        if (dist < fish.radius + f.radius + 4) {
+          // 먹이 획득! 상어가 '앙!' 하고 입 벌림
+          fish.biteTimer = 0.28;
+          score += f.points;
+          if (f.type === 'golden') {
+            sound.playGolden();
+            createSparkles(f.x, f.y, '#fde047', 18);
+            createFloatingText(f.x, f.y - 10, '+30 ⭐', '#f59e0b');
+            fish.targetRadius = Math.min(fish.maxRadius, fish.targetRadius + 2.4);
+          } else {
+            sound.playEat();
+            createSparkles(f.x, f.y, f.color, 10);
+            createFloatingText(f.x, f.y - 10, '+10', '#ffffff');
+            fish.targetRadius = Math.min(fish.maxRadius, fish.targetRadius + 1.0);
+          }
+
+          foods.splice(i, 1);
+          spawnFood();
+          checkGrowthStage();
+          updateHUD();
+        }
+      }
+
+      // 3) 뜰채 이동 및 충돌 검사
+      for (let i = 0; i < nets.length; i++) {
+        const net = nets[i];
+        net.x += net.vx * dt;
+        net.y += net.vy * dt;
+        net.wobble += dt * 3;
+
+        // 벽 반사
+        if (net.x < net.radius + 10) {
+          net.x = net.radius + 10;
+          net.vx = Math.abs(net.vx);
+        } else if (net.x > width - net.radius - 10) {
+          net.x = width - net.radius - 10;
+          net.vx = -Math.abs(net.vx);
+        }
+
+        if (net.y < net.radius + 70) {
+          net.y = net.radius + 70;
+          net.vy = Math.abs(net.vy);
+        } else if (net.y > height - net.radius - 25) {
+          net.y = height - net.radius - 25;
+          net.vy = -Math.abs(net.vy);
+        }
+
+        // 뜰채 그물 부분과의 충돌 판정 (초등학생이 억울하지 않도록 넉넉하게 0.72 배율 적용)
+        if (fish.safeTimer <= 0) {
+          const dist = Math.hypot(fish.x - net.x, fish.y - net.y);
+          const hitRadius = fish.radius * 0.72 + net.radius * 0.72;
+          if (dist < hitRadius) {
+            triggerGameOver();
+            return;
+          }
+        }
+      }
+
+      // 4) 파티클 업데이트
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt * 2.2;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      // 5) 떠오르는 점수 텍스트 업데이트
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.y -= 55 * dt;
+        ft.life -= dt * 1.4;
+        if (ft.life <= 0) floatingTexts.splice(i, 1);
+      }
+    }
+
+    // ==========================================
+    // 8. 그리기 함수들
+    // ==========================================
+    function drawBackground() {
+      // 밝은 하늘색~에메랄드빛 바다 그라데이션
+      const grad = ctx.createLinearGradient(0, 0, 0, height);
+      grad.addColorStop(0, '#7dd3fc');
+      grad.addColorStop(0.45, '#38bdf8');
+      grad.addColorStop(0.85, '#0ea5e9');
+      grad.addColorStop(1, '#0284c7');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+
+      // 위에서 비치는 햇살 기둥
+      ctx.save();
+      for (let i = 0; i < 4; i++) {
+        const rayX = (width / 4) * i + Math.sin(timeElapsed * 0.5 + i) * 30;
+        const rayGrad = ctx.createLinearGradient(rayX, 0, rayX + 120, height * 0.75);
+        rayGrad.addColorStop(0, 'rgba(255, 255, 255, 0.22)');
+        rayGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = rayGrad;
+        ctx.beginPath();
+        ctx.moveTo(rayX, 0);
+        ctx.lineTo(rayX + 90, 0);
+        ctx.lineTo(rayX + 220, height * 0.8);
+        ctx.lineTo(rayX + 70, height * 0.8);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 모래 바닥
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath();
+      ctx.moveTo(0, height);
+      ctx.lineTo(0, height - 34);
+      for (let x = 0; x <= width; x += 60) {
+        const y = height - 34 + Math.sin(x * 0.015) * 10;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(width, height);
+      ctx.closePath();
+      ctx.fill();
+
+      // 살랑거리는 해초
+      seaweeds.forEach((w) => {
+        ctx.save();
+        ctx.strokeStyle = w.color;
+        ctx.lineWidth = 10;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(w.x, height - 18);
+        const segH = w.height / w.segments;
+        for (let s = 1; s <= w.segments; s++) {
+          const sway = Math.sin(timeElapsed * 2.2 + w.phase + s * 0.6) * (s * 4.5);
+          ctx.lineTo(w.x + sway, height - 18 - segH * s);
+        }
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      // 귀여운 산호초
+      corals.forEach((c) => {
+        ctx.save();
+        ctx.fillStyle = c.color;
+        ctx.beginPath();
+        ctx.arc(c.x, height - 26, c.size * 0.55, Math.PI, 0);
+        ctx.arc(c.x - c.size * 0.45, height - 22, c.size * 0.38, Math.PI, 0);
+        ctx.arc(c.x + c.size * 0.45, height - 22, c.size * 0.38, Math.PI, 0);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // 올라오는 물방울
+      bubbles.forEach((b) => {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 물방울 하이라이트
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+        ctx.beginPath();
+        ctx.arc(b.x - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+
+    function drawStar(cx, cy, spikes, outerRadius, innerRadius) {
+      let rot = (Math.PI / 2) * 3;
+      const step = Math.PI / spikes;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - outerRadius);
+      for (let i = 0; i < spikes; i++) {
+        ctx.lineTo(cx + Math.cos(rot) * outerRadius, cy + Math.sin(rot) * outerRadius);
+        rot += step;
+        ctx.lineTo(cx + Math.cos(rot) * innerRadius, cy + Math.sin(rot) * innerRadius);
+        rot += step;
+      }
+      ctx.closePath();
+    }
+
+    function drawFoods() {
+      foods.forEach((f) => {
+        const bobY = f.y + Math.sin(timeElapsed * 4 + f.bobPhase) * 3.5;
+        ctx.save();
+        ctx.translate(f.x, bobY);
+
+        if (f.kind === 'golden') {
+          // 반짝이는 황금 별사탕
+          ctx.shadowColor = '#fef08a';
+          ctx.shadowBlur = 14;
+          ctx.fillStyle = '#fde047';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2.5;
+          drawStar(0, 0, 5, f.radius, f.radius * 0.5);
+          ctx.fill();
+          ctx.stroke();
+        } else if (f.kind === 'shrimp') {
+          // 헤엄치는 귀여운 새우
+          const dir = f.vx >= 0 ? 1 : -1;
+          ctx.scale(dir, 1);
+          ctx.fillStyle = '#fb7185';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, f.radius * 0.85, -Math.PI * 0.8, Math.PI * 0.6);
+          ctx.lineTo(-f.radius * 0.8, f.radius * 0.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // 새우 눈
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(f.radius * 0.45, -f.radius * 0.25, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // 헤엄치는 작은 물고기 먹이
+          const dir = f.vx >= 0 ? 1 : -1;
+          ctx.scale(dir, 1);
+          ctx.fillStyle = f.color;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+
+          // 작은 꼬리
+          ctx.beginPath();
+          ctx.moveTo(-f.radius * 0.6, 0);
+          ctx.lineTo(-f.radius * 1.25, -f.radius * 0.55);
+          ctx.lineTo(-f.radius * 1.25, f.radius * 0.55);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // 작은 몸통
+          ctx.beginPath();
+          ctx.ellipse(0, 0, f.radius * 0.9, f.radius * 0.62, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // 눈
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(f.radius * 0.4, -f.radius * 0.12, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      });
+    }
+
+    function drawFish() {
+      if (!fish) return;
+      const stage = STAGES[currentStageIndex];
+
+      ctx.save();
+      ctx.translate(fish.x, fish.y);
+
+      // 시작/레벨업 안전 보호 시 반짝임
+      if (fish.safeTimer > 0 && Math.floor(fish.safeTimer * 10) % 2 === 0) {
+        ctx.globalAlpha = 0.65;
+      }
+
+      // 바라보는 방향 반전
+      ctx.scale(fish.facing, 1);
+
+      const r = fish.radius;
+      const tailSwing = Math.sin(fish.tailAngle) * (r * 0.28);
+      const isBiting = fish.biteTimer > 0;
+
+      // 1) 상어 꼬리 지느러미 (초승달 모양)
+      ctx.fillStyle = stage.dark;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.8, 0);
+      ctx.quadraticCurveTo(-r * 1.25, -r * 0.3 + tailSwing * 0.5, -r * 1.55, -r * 0.8 + tailSwing);
+      ctx.quadraticCurveTo(-r * 1.32, tailSwing * 0.4, -r * 1.5, r * 0.65 + tailSwing);
+      ctx.quadraticCurveTo(-r * 1.15, r * 0.25 + tailSwing * 0.3, -r * 0.8, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 2) 뾰족하지만 귀여운 등지느러미
+      ctx.fillStyle = stage.color;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.32, -r * 0.62);
+      ctx.quadraticCurveTo(-r * 0.15, -r * 1.38, r * 0.18, -r * 1.18);
+      ctx.quadraticCurveTo(r * 0.08, -r * 0.85, r * 0.32, -r * 0.62);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 3) 상어 몸통 (유선형)
+      ctx.fillStyle = stage.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.15, r * 0.72, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 4) 하얀 배 부분
+      ctx.fillStyle = stage.belly;
+      ctx.beginPath();
+      ctx.ellipse(r * 0.1, r * 0.32, r * 0.82, r * 0.34, 0, 0, Math.PI);
+      ctx.fill();
+
+      // 5) 가슴 지느러미
+      ctx.fillStyle = stage.dark;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.05, r * 0.25);
+      ctx.quadraticCurveTo(-r * 0.15, r * 0.88, -r * 0.45, r * 0.72);
+      ctx.quadraticCurveTo(-r * 0.25, r * 0.4, -r * 0.18, r * 0.22);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 6) 귀여운 아가미 선 3개
+      ctx.strokeStyle = stage.dark;
+      ctx.lineWidth = Math.max(2, r * 0.06);
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 3; i++) {
+        const gx = -r * 0.1 + i * (r * 0.13);
+        ctx.beginPath();
+        ctx.moveTo(gx, -r * 0.12);
+        ctx.lineTo(gx - r * 0.03, r * 0.14);
+        ctx.stroke();
+      }
+
+      // 7) 크고 반짝이는 눈
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(r * 0.56, -r * 0.18, r * 0.24, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(r * 0.62, -r * 0.18, r * 0.13, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(r * 0.67, -r * 0.24, r * 0.055, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 발그레한 볼
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.32)';
+      ctx.beginPath();
+      ctx.ellipse(r * 0.46, r * 0.08, r * 0.14, r * 0.08, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 8) 입 & 작은 상어 이빨 (먹이 먹을 때 '앙!' 하고 크게 벌림)
+      if (isBiting) {
+        // 크게 벌린 입
+        ctx.fillStyle = '#ef4444';
+        ctx.strokeStyle = '#7f1d1d';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(r * 0.8, r * 0.16, r * 0.28, r * 0.24, 0.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 위쪽 작은 뾰족 이빨 3개
+        ctx.fillStyle = '#ffffff';
+        for (let t = 0; t < 3; t++) {
+          const tx = r * 0.64 + t * (r * 0.13);
+          ctx.beginPath();
+          ctx.moveTo(tx, r * 0.0);
+          ctx.lineTo(tx + r * 0.05, r * 0.13);
+          ctx.lineTo(tx + r * 0.1, r * 0.0);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else {
+        // 웃는 입과 귀여운 작은 이빨
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = Math.max(2, r * 0.065);
+        ctx.beginPath();
+        ctx.arc(r * 0.72, r * 0.08, r * 0.24, 0.1, Math.PI * 0.72);
+        ctx.stroke();
+
+        // 작은 하얀 이빨 2개
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(r * 0.74, r * 0.26);
+        ctx.lineTo(r * 0.79, r * 0.36);
+        ctx.lineTo(r * 0.84, r * 0.25);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(r * 0.85, r * 0.23);
+        ctx.lineTo(r * 0.9, r * 0.32);
+        ctx.lineTo(r * 0.94, r * 0.2);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 9) 대왕 상어 이상일 때 반짝이는 왕관 착용
+      if (currentStageIndex >= 3) {
+        ctx.fillStyle = '#facc15';
+        ctx.strokeStyle = '#ca8a04';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.15, -r * 0.68);
+        ctx.lineTo(r * 0.08, -r * 1.04);
+        ctx.lineTo(r * 0.28, -r * 0.86);
+        ctx.lineTo(r * 0.42, -r * 1.08);
+        ctx.lineTo(r * 0.56, -r * 0.86);
+        ctx.lineTo(r * 0.7, -r * 1.0);
+        ctx.lineTo(r * 0.62, -r * 0.66);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    function drawNets() {
+      nets.forEach((net) => {
+        ctx.save();
+        ctx.translate(net.x, net.y);
+        const tilt = Math.sin(net.wobble) * 0.15;
+        ctx.rotate(tilt);
+
+        const r = net.radius;
+
+        // 뜰채 손잡이 (위쪽 대각선으로 뻗은 귀여운 막대)
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 10;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, -r);
+        ctx.lineTo(0, -r - 58);
+        ctx.stroke();
+
+        // 손잡이 끝 고무 그립
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 13;
+        ctx.beginPath();
+        ctx.moveTo(0, -r - 36);
+        ctx.lineTo(0, -r - 58);
+        ctx.stroke();
+
+        // 그물망 배경 (반투명 흰색)
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 그물 격자 무늬
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(0, 0, r - 2, 0, Math.PI * 2);
+        ctx.clip();
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.lineWidth = 2;
+        const step = 12;
+        for (let i = -r; i <= r; i += step) {
+          ctx.beginPath();
+          ctx.moveTo(i, -r);
+          ctx.lineTo(i, r);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(-r, i);
+          ctx.lineTo(r, i);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // 뜰채 테두리 링 (눈에 잘 띄는 빨간색)
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.restore();
+      });
+    }
+
+    function drawEffects() {
+      // 반짝임 파티클
+      particles.forEach((p) => {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // 떠오르는 점수 텍스트
+      floatingTexts.forEach((ft) => {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, ft.life);
+        ctx.font = '28px Jua, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = '#0369a1';
+        ctx.lineWidth = 5;
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      });
+    }
+
+    function render() {
+      drawBackground();
+      if (currentState === GAME_STATE.PLAYING || currentState === GAME_STATE.GAMEOVER) {
+        drawFoods();
+        drawFish();
+        drawNets();
+        drawEffects();
+      }
+    }
+
+    // ==========================================
+    // 9. 메인 게임 루프
+    // ==========================================
+    function gameLoop(timestamp) {
+      if (!lastTime) lastTime = timestamp;
+      const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+      lastTime = timestamp;
+
+      update(dt);
+      render();
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // ==========================================
+    // 10. 이벤트 리스너 (키보드, 마우스, 터치, 버튼)
+    // ==========================================
+    window.addEventListener('keydown', (e) => {
+      if (e.key in keys) {
+        keys[e.key] = true;
+        pointer.active = false;
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+          e.preventDefault();
+        }
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.key in keys) {
+        keys[e.key] = false;
+      }
+    });
+
+    // 마우스 조작
+    canvas.addEventListener('mousedown', (e) => {
+      if (currentState !== GAME_STATE.PLAYING) return;
+      pointer.active = true;
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (pointer.active && currentState === GAME_STATE.PLAYING) {
+        pointer.x = e.clientX;
+        pointer.y = e.clientY;
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      pointer.active = false;
+    });
+
+    // 터치 조작 (모바일/태블릿)
+    canvas.addEventListener('touchstart', (e) => {
+      if (currentState !== GAME_STATE.PLAYING) return;
+      if (e.touches.length > 0) {
+        pointer.active = true;
+        pointer.x = e.touches[0].clientX;
+        pointer.y = e.touches[0].clientY;
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+      if (currentState !== GAME_STATE.PLAYING) return;
+      if (e.touches.length > 0) {
+        pointer.active = true;
+        pointer.x = e.touches[0].clientX;
+        pointer.y = e.touches[0].clientY;
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchend', () => {
+      pointer.active = false;
+    });
+
+    // 버튼 이벤트
+    startBtn.addEventListener('click', () => {
+      sound.init();
+      startOverlay.classList.add('hidden');
+      resetGame();
+      currentState = GAME_STATE.PLAYING;
+    });
+
+    restartBtn.addEventListener('click', () => {
+      sound.init();
+      gameOverOverlay.classList.add('hidden');
+      resetGame();
+      currentState = GAME_STATE.PLAYING;
+    });
+
+    soundBtn.addEventListener('click', () => {
+      sound.init();
+      const isOn = sound.toggle();
+      soundBtn.textContent = isOn ? '🔊' : '🔇';
+    });
+
+    // 창 로드 시 시작
+    window.onload = function () {
+      resizeCanvas();
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
